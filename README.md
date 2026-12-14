@@ -15,7 +15,7 @@ Audit logging for Django REST Framework with multilingual messages, Django Admin
 - Request user, IP address and User-Agent capture.
 - Change snapshots with configurable sensitive-field masking.
 - Persian and English message rendering using Django internationalization.
-- Read-only Django Admin log entries and superuser-only REST API.
+- Read-only audit fields in Django Admin and superuser-only REST API; deletion remains restricted to superusers.
 - Filtered Excel export with separate Events, Changes, Payloads and Summary worksheets.
 - Excel import with validation, stable event UUIDs and duplicate protection.
 - Native table-level database dump downloads for PostgreSQL, MySQL and SQLite.
@@ -403,7 +403,7 @@ AuditLogService.log_login_failed(
 
 ## Security considerations
 
-- Audit-log views and the data-transfer Admin actions are restricted to authenticated superusers.
+- Audit-log API views and the data-transfer Admin actions are restricted to authenticated superusers. Django Admin deletion is also restricted to superusers.
 - Serve Django Admin over HTTPS and protect downloaded files because they can contain user identifiers, IP addresses, browser metadata and object-change details.
 - Review AUDIT_LOG_SENSITIVE_FIELDS and avoid putting secrets or personal data into custom-event metadata.
 - Formula-like text cells are escaped in the analysis-oriented Excel sheets. Full structured JSON payloads are stored in the dedicated Payloads sheet for package-generated workbooks.
