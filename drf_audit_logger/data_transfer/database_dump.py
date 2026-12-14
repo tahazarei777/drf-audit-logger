@@ -128,6 +128,8 @@ def _mysql_dump_response(model, connection):
         "--quick",
         "--skip-lock-tables",
         "--skip-comments",
+        "--no-create-info",
+        "--insert-ignore",
         "--default-character-set=utf8mb4",
     ]
     if config.get("USER"):
@@ -196,7 +198,14 @@ def _sqlite_table_dump(model, connection):
             raise DatabaseDumpError(
                 "The AuditLog table was not found in the SQLite database."
             )
-        yield (row[0].rstrip(";") + ";\n").encode("utf-8")
+        schema = re.sub(
+            r"^CREATE\s+TABLE\s+",
+            "CREATE TABLE IF NOT EXISTS ",
+            row[0].strip(),
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        yield (schema.rstrip(";") + ";\n").encode("utf-8")
         cursor.execute(
             "SELECT sql FROM sqlite_master "
             "WHERE type IN ('index', 'trigger') AND tbl_name = %s "
@@ -205,7 +214,16 @@ def _sqlite_table_dump(model, connection):
         )
         for schema_row in cursor.fetchall():
             if schema_row[0]:
-                yield (schema_row[0].rstrip(";") + ";\n").encode("utf-8")
+                statement = re.sub(
+                    r"^CREATE\s+(UNIQUE\s+)?(INDEX|TRIGGER)\s+",
+                    lambda match: "CREATE {}{} IF NOT EXISTS ".format(
+                        match.group(1) or "", match.group(2)
+                    ),
+                    schema_row[0].strip(),
+                    count=1,
+                    flags=re.IGNORECASE,
+                )
+                yield (statement.rstrip(";") + ";\n").encode("utf-8")
 
         cursor.execute("SELECT * FROM {} LIMIT 0".format(quoted_table))
         columns = [item[0] for item in cursor.description]
@@ -218,7 +236,7 @@ def _sqlite_table_dump(model, connection):
                 break
             for values in rows:
                 literals = ", ".join(_sqlite_literal(value) for value in values)
-                statement = "INSERT INTO {} ({}) VALUES ({});\n".format(
+                statement = "INSERT OR IGNORE INTO {} ({}) VALUES ({});\n".format(
                     quoted_table, quoted_columns, literals
                 )
                 yield statement.encode("utf-8")
