@@ -65,11 +65,12 @@ class AuditLogTransferTests(TestCase):
         self.assertEqual(restored.user, self.user)
 
     def test_import_is_idempotent(self):
+        expected_count = AuditLog.objects.count()
         output = export_audit_logs_to_excel(AuditLog.objects.all())
         result = import_audit_logs_from_excel(output)
         self.assertEqual(result["inserted"], 0)
-        self.assertEqual(result["skipped"], 1)
-        self.assertEqual(AuditLog.objects.count(), 1)
+        self.assertEqual(result["skipped"], expected_count)
+        self.assertEqual(AuditLog.objects.count(), expected_count)
 
     def test_sqlite_dump_streams_auditlog_table(self):
         from django.db import connection
