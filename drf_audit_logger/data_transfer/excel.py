@@ -84,6 +84,8 @@ def _safe_cell(value):
             value = value.astimezone(timezone.utc)
         return value.isoformat()
     value = str(value)
+    if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        value = "'" + value
     if len(value) > MAX_CELL_LENGTH:
         return value[:MAX_CELL_LENGTH - 24] + " [truncated in Excel]"
     return value
@@ -136,7 +138,6 @@ def export_audit_logs_to_excel(queryset):
     changes = _RotatingSheetWriter(workbook, "Changes", CHANGE_HEADERS)
     payloads = _RotatingSheetWriter(workbook, "Payloads", PAYLOAD_HEADERS)
 
-    count = queryset.count()
     user_model = get_user_model()
     username_field = user_model.USERNAME_FIELD
     processed = 0
