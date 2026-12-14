@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "drf-audit-logger"
-version = "1.0.1"
-description = "Audit logging for Django REST Framework with multilingual support"
+version = "1.1.0"
+description = "Audit logging for Django REST Framework with Excel transfer and native database table dumps"
 readme = "README.md"
 requires-python = ">=3.8"
 license = "BSD-3-Clause"
@@ -29,6 +29,10 @@ keywords = [
     "multilingual",
     "api",
     "signals",
+    "excel",
+    "import",
+    "export",
+    "database-dump",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -53,6 +57,7 @@ classifiers = [
 dependencies = [
     "Django>=3.2",
     "djangorestframework>=3.12",
+    "openpyxl>=3.1,<4",
 ]
 
 [project.optional-dependencies]
@@ -78,4 +83,5 @@ drf_audit_logger = [
     "migrations/*.py",
     "locale/*/LC_MESSAGES/*.po",
     "locale/*/LC_MESSAGES/*.mo",
+    "templates/admin/drf_audit_logger/auditlog/*.html",
 ]

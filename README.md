@@ -1,8 +1,6 @@
-## `README.md` — آپدیت‌شده
-
 # DRF Audit Logger
 
-**Audit logging for Django REST Framework with multilingual support.**
+Audit logging for Django REST Framework with multilingual messages, Django Admin integration, Excel import/export and native table-level database dumps.
 
 [![PyPI version](https://badge.fury.io/py/drf-audit-logger.svg)](https://pypi.org/project/drf-audit-logger/)
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
@@ -10,671 +8,421 @@
 [![DRF](https://img.shields.io/badge/djangorestframework-3.12%2B-red)](https://www.django-rest-framework.org/)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE.md)
 
-## Overview
-
-**DRF Audit Logger** is a Django + Django REST Framework package that automatically logs user actions such as login, logout, create, update, and delete events. All messages are rendered dynamically using Django's `gettext` framework, so they automatically adapt to the **active language** — no code changes needed when adding a new language.
-
-Whether you need a simple audit trail for compliance, a debugging tool for tracking data changes, or a full activity log with REST API access, DRF Audit Logger provides it out of the box.
-
----
-
-## ⚠️ Upgrade Notice — v1.0.1 (Critical Fix)
-
-If you are upgrading from **v1.0.0**, please read this section.
-
-**v1.0.0 had a critical bug:** `AuditLogMiddleware` built a fresh `DRFRequest` using all configured authenticators — including `SessionAuthentication`. That authenticator's `enforce_csrf()` reads `request.POST`, which on a Django request permanently consumes the request stream (`request._read_started = True`). As a result:
-
-- Django admin form submissions failed with CSRF errors.
-- Any `POST` view relying on `request.POST` / `request.body` received an empty body.
-- Users could not create or edit records via the admin panel.
-
-**v1.0.1 fixes this** by:
-- Excluding `SessionAuthentication` from the middleware's authenticator list.
-- Resolving session-based users from `request.user` (already set by Django's `AuthenticationMiddleware`) — no body access.
-- Calling non-session authenticators (JWT, Token, …) directly on the Django request — they only read headers, never the body.
-
-**No configuration changes are required.** Just upgrade:
-
-```bash
-pip install --upgrade drf-audit-logger
-```
-
-If you previously disabled or reordered this middleware as a workaround, you can safely restore the default setup described below.
-
-For full details, see [CHANGELOG.md](CHANGELOG.md).
-
----
-
 ## Features
 
-- ✅ **Automatic logging** via Django signals — no code changes in your models or views
-- ✅ **Login / Logout / Failed login** tracking
-- ✅ **Create / Update / Delete** tracking with full `changes` diff
-- ✅ **Multilingual messages** via Django's `gettext` (add a language by dropping a `.po` file)
-- ✅ **Dynamic model names** from `Meta.verbose_name` (auto-translated)
-- ✅ **Dynamic field names** from `field.verbose_name` (auto-translated)
-- ✅ **Sensitive field masking** (`password`, `token`, `api_key`, ...)
-- ✅ **Works with any authentication system** (Session, JWT, Token, OAuth, Custom)
-- ✅ **Safe with Django admin** — never consumes the request body
-- ✅ **Custom user model support** via `AUTH_USER_MODEL`
-- ✅ **Request metadata capture** — IP address, user agent
-- ✅ **Configurable model exclusions** via `AUDIT_LOG_EXCLUDE_MODEL_LOGGING`
-- ✅ **REST API** for querying and filtering logs
-- ✅ **Django admin integration** with color-coded action badges
-- ✅ **Database-indexed** for fast queries on large datasets
-
----
+- Automatic model create, update and delete logging through Django signals.
+- Login, logout and failed-login event tracking.
+- Request user, IP address and User-Agent capture.
+- Change snapshots with configurable sensitive-field masking.
+- Persian and English message rendering using Django internationalization.
+- Read-only audit fields in Django Admin and superuser-only REST API; deletion remains restricted to superusers.
+- Filtered Excel export with separate Events, Changes, Payloads and Summary worksheets.
+- Excel import with validation, stable event UUIDs and duplicate protection.
+- Native table-level database dump downloads for PostgreSQL, MySQL and SQLite.
+- Streaming database dump responses; dump files are sent to the browser and are not written to a persistent export directory by this package.
 
 ## Requirements
 
-- Python >= 3.8
-- Django >= 3.2
-- djangorestframework >= 3.12
+- Python 3.8+
+- Django 3.2+
+- Django REST Framework 3.12+
+- openpyxl 3.1+
 
----
+For native database dumps, the relevant database client executable must also be installed on the Django host:
+- PostgreSQL: pg_dump
+- MySQL/MariaDB: mysqldump
+- SQLite: uses Django's active SQLite connection and does not require an external executable.
 
 ## Installation
 
-```bash
+~~~bash
 pip install drf-audit-logger
-```
+~~~
 
----
+For development:
+
+~~~bash
+pip install "drf-audit-logger[dev]"
+~~~
 
 ## Setup
 
-### 1. Add to `INSTALLED_APPS`
+### 1. Add the applications
 
-```python
+~~~python
 INSTALLED_APPS = [
     # ...
-    'rest_framework',
-    'drf_audit_logger',
-    # ...
+    "rest_framework",
+    "drf_audit_logger",
 ]
-```
+~~~
+
+Django Admin integration is loaded when Django discovers the app's admin.py.
 
 ### 2. Add the middleware
 
-```python
+Place AuditLogMiddleware after Django's AuthenticationMiddleware.
+
+~~~python
 MIDDLEWARE = [
     # ...
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    # ...
-    'drf_audit_logger.middleware.AuditLogMiddleware',
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "drf_audit_logger.middleware.AuditLogMiddleware",
 ]
-```
+~~~
 
-> ⚠️ **Important**: `AuditLogMiddleware` must be placed **after** `AuthenticationMiddleware`. If you have custom middleware that checks `request.user` (like a role-based middleware), place `AuditLogMiddleware` **before** it so it can authenticate the user with DRF's authenticators.
+The middleware must run after AuthenticationMiddleware so session-authenticated users are available. It deliberately does not invoke DRF SessionAuthentication and never reads the request body.
 
-### 3. Add the URLs
+### 3. Include the API URLs
 
-In your project's main `urls.py`:
-
-```python
-from django.urls import path, include
+~~~python
+from django.urls import include, path
 
 urlpatterns = [
     # ...
-    path('auditlog/', include('drf_audit_logger.urls', namespace='drf_audit_logger')),
-    # ...
+    path(
+        "auditlog/",
+        include("drf_audit_logger.urls", namespace="drf_audit_logger"),
+    ),
 ]
-```
+~~~
 
 ### 4. Run migrations
 
-```bash
+~~~bash
 python manage.py migrate drf_audit_logger
-```
+~~~
 
-### 5. Configure DRF authentication (if not already done)
+The 1.1.0 migration adds a stable UUID to every existing audit event. It also changes the timestamp field to use a default value, allowing imported historical timestamps to be retained.
 
-```python
+### 5. Configure DRF authentication
+
+The middleware reads session users from Django's authenticated request and supports configured non-session DRF authenticators such as JWT and Token authentication.
+
+~~~python
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
-        # or JWT:
-        # 'rest_framework_simplejwt.authentication.JWTAuthentication',
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.TokenAuthentication",
+        # Or a JWT authenticator:
+        # "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
 }
-```
+~~~
 
----
+## Django Admin: Excel import and export
 
-## Configuration (optional)
+Open the Audit Logs page:
 
-Add these to your `settings.py` to customize behavior:
+~~~text
+/admin/drf_audit_logger/auditlog/
+~~~
 
-```python
-# Models that should NOT be logged
+The page provides three data-transfer actions for superusers:
+
+- **Export Excel**: exports all rows matching the current Django Admin filters and search query. It does not stop at the current page of 50 rows.
+- **Import Excel**: uploads and validates an XLSX workbook, then inserts events that are not already present.
+- **Database dump**: downloads a native table-level dump for the configured database engine.
+
+The generated Excel workbook contains:
+
+| Worksheet | Purpose |
+|---|---|
+| Events | One row per audit event, including stable event UUID, action, user identifier, timestamp and object details. |
+| Changes | A normalized, analysis-friendly row for each changed field. |
+| Payloads | Chunked JSON payloads for changes, metadata and User-Agent. This preserves values that exceed Excel's per-cell text limit. |
+| Summary | Export format version, timestamp and record count. |
+
+The Events and Payloads worksheets are used for round-trip import. The Changes worksheet is provided for analysis and spreadsheet workflows.
+
+Each Excel worksheet is limited by Excel to 1,048,576 rows (including the header). The exporter automatically creates additional numbered sheets when a worksheet reaches that limit. Excel cells also have a 32,767-character text limit; complete structured JSON values are chunked into the Payloads worksheet so package-generated workbooks can be imported without losing long JSON values. The workbook is generated in memory, so XLSX is best suited to analysis-sized exports. For very large recovery-sized exports, use the native database dump instead.
+
+### Excel import rules
+
+- The workbook must contain an Events worksheet with event_uuid, action and timestamp columns.
+- Workbooks exported by this package include a Payloads worksheet. It carries the complete JSON data in chunks.
+- Event UUIDs are stable identifiers. If an event UUID is already in the database, that event is skipped.
+- Existing audit events are never overwritten or deleted by import.
+- User accounts are linked only when the imported user_identifier matches the configured user model's USERNAME_FIELD. If no matching user exists, the imported event has a null user.
+- Imported historical timestamps are preserved.
+- Invalid rows fail the import transaction rather than silently inserting partial, malformed data.
+
+The maximum upload size defaults to 100 MiB. It can be changed in the host project's settings:
+
+~~~python
+AUDIT_LOG_IMPORT_MAX_BYTES = 100 * 1024 * 1024
+AUDIT_LOG_IMPORT_BATCH_SIZE = 500
+~~~
+
+Django's configured upload handlers control how incoming uploads are buffered. For large workbooks, review the host project's upload-size and temporary-upload settings.
+
+## Native database dump downloads
+
+The Database dump action exports the AuditLog table only. It does not back up the host project's complete database, other applications, users, media files or database roles.
+
+### PostgreSQL
+
+Install PostgreSQL client tools on the Django host so pg_dump is available on PATH.
+
+The PostgreSQL adapter uses custom archive format:
+
+~~~bash
+pg_dump --format=custom --no-owner --no-acl --table=drf_audit_logger_auditlog DB_NAME > auditlog.dump
+~~~
+
+The Admin download uses the same native custom format and defaults to .dump. The .backup extension is also supported as an alternative filename extension; the file contents are identical PostgreSQL custom archives.
+
+Restore into a database where the application's required tables and migrations already exist:
+
+~~~bash
+pg_restore --no-owner --no-acl --data-only --table=drf_audit_logger_auditlog --dbname=DB_NAME auditlog.dump
+~~~
+
+To inspect the archive:
+
+~~~bash
+pg_restore --list auditlog.dump
+~~~
+
+The dump includes the selected AuditLog table definition and its data. A table-level dump does not contain referenced user rows or the rest of the application schema. Restore it into a compatible application database. If you need a complete database backup, use the database administrator's normal full-database backup procedure.
+
+### MySQL / MariaDB
+
+Install mysqldump on the Django host. The adapter streams table data as a SQL script and downloads it with the .sql extension. The destination database must already have the AuditLog table created by the package migrations.
+
+~~~bash
+mysqldump --single-transaction --quick --skip-lock-tables --no-create-info --insert-ignore DB_NAME drf_audit_logger_auditlog > auditlog.sql
+~~~
+
+Restore using MySQL Workbench or the MySQL command-line client:
+
+~~~bash
+mysql DB_NAME < auditlog.sql
+~~~
+
+single-transaction provides a consistent snapshot for transactional tables such as InnoDB. The MySQL client may expose environment-based credentials to privileged local users; use a restricted database account and secure the host.
+
+### SQLite
+
+The adapter streams a SQL script containing the AuditLog table definition, its indexes/triggers and table rows. The download uses .sql because the output is a SQL script, not a byte-for-byte SQLite database file.
+
+~~~bash
+sqlite3 target.sqlite3 < auditlog.sql
+~~~
+
+Restore into a compatible application database where referenced tables (such as the configured user table) already exist.
+
+### Other database backends
+
+Backends other than PostgreSQL, MySQL/MariaDB and SQLite are not currently supported by the native table-dump adapter. In particular, SQL Server .bak files require SQL Server-side backup operations and are not generated by this HTTP download feature.
+
+### Important backup notes
+
+- The dump is table-level, not a full-project database backup.
+- PostgreSQL .dump and .backup are genuine PostgreSQL custom-format archives that can be inspected/restored using pg_restore.
+- MySQL and SQLite use SQL scripts and therefore use .sql.
+- The package streams database dump output to the HTTP response and does not create a persistent dump file on the Django host.
+- The external database client must have network access and sufficient read privileges for the AuditLog table.
+- Downloads contain potentially sensitive audit data. Serve Admin over HTTPS and restrict access to trusted superusers.
+- A failed external dump process may interrupt the download. Verify a downloaded PostgreSQL archive with pg_restore --list before relying on it.
+
+## REST API
+
+All endpoints require superuser authentication.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /auditlog/api/logs/ | List logs with filters |
+| GET | /auditlog/api/logs/<pk>/ | Retrieve one log |
+| GET | /auditlog/api/logs/today/ | Today's logs |
+| GET | /auditlog/api/logs/me/ | Current user's logs |
+| GET | /auditlog/api/logs/user/<user_id>/ | Logs for a user |
+| GET | /auditlog/api/logs/model/<model_name>/ | Logs for a model |
+| GET | /auditlog/api/logs/object/<model_name>/<object_id>/ | Logs for an object |
+| GET | /auditlog/api/recent/ | Recent activity |
+| GET | /auditlog/api/stats/ | Aggregated statistics |
+| GET | /auditlog/api/actions/ | Available actions |
+
+The list endpoint supports action, model, user, from, to, search and page query parameters.
+
+## Configuration
+
+~~~python
 AUDIT_LOG_EXCLUDE_MODEL_LOGGING = [
-    'admin.LogEntry',
-    'sessions.Session',
-    'contenttypes.ContentType',
-    'drf_audit_logger.AuditLog',
-    'authtoken.Token',
-    'token_blacklist.OutstandingToken',
-    'token_blacklist.BlacklistedToken',
+    "admin.LogEntry",
+    "sessions.Session",
+    "contenttypes.ContentType",
+    "drf_audit_logger.AuditLog",
+    "authtoken.Token",
+    "token_blacklist.OutstandingToken",
+    "token_blacklist.BlacklistedToken",
 ]
 
-# Fields that should be masked in `changes`
 AUDIT_LOG_SENSITIVE_FIELDS = [
-    'password',
-    'password1',
-    'password2',
-    'token',
-    'access',
-    'refresh',
-    'secret',
-    'api_key',
-    'authorization',
+    "password",
+    "password1",
+    "password2",
+    "token",
+    "access",
+    "refresh",
+    "secret",
+    "api_key",
+    "authorization",
 ]
 
-# Enable / disable event types
 AUDIT_LOG_LOG_AUTH_EVENTS = True
 AUDIT_LOG_LOG_MODEL_EVENTS = True
-
-# Max length of field values in `changes`
 AUDIT_LOG_MAX_FIELD_LENGTH = 100
-```
 
----
+# Data-transfer settings:
+AUDIT_LOG_IMPORT_MAX_BYTES = 100 * 1024 * 1024
+AUDIT_LOG_IMPORT_BATCH_SIZE = 500
+~~~
 
-## 🌍 Multilingual Support
+## How it works
 
-DRF Audit Logger uses Django's `gettext` framework. Messages are rendered at **display time**, so they always reflect the currently active language.
+1. AuditLogMiddleware runs after Django's AuthenticationMiddleware.
+2. The middleware captures the authenticated user, IP address and User-Agent without reading the request body.
+3. Django model and authentication signals trigger the audit service.
+4. The service records the event and stores a JSON representation of changes.
+5. The Django Admin and REST API expose read-only audit events.
+6. Excel export serializes matching AuditLog rows and full JSON payloads into a multi-sheet workbook.
+7. Excel import validates the workbook and inserts only events whose UUIDs are not already present.
+8. Native database dump downloads use the configured database's client tooling or SQL generation for the AuditLog table.
 
-### Supported languages out of the box
+## Tests
 
-- 🇬🇧 English (`en`)
-- 🇮🇷 Persian / Farsi (`fa`)
+Run the package tests from a configured Django project:
 
-### How to enable multilingual support
+~~~bash
+python manage.py test drf_audit_logger
+~~~
 
-#### Step 1: Configure your `settings.py`
+The transfer tests cover XLSX structure, large JSON payload round trips, duplicate event handling and SQLite table dumps.
 
-```python
-from pathlib import Path
+## Troubleshooting
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+### Export button is not visible
+Ensure drf_audit_logger is in INSTALLED_APPS, Django Admin is enabled, migrations are applied and the logged-in user is a superuser.
 
-LANGUAGE_CODE = 'fa'     # or 'en'
+### PostgreSQL dump says pg_dump was not found
+Install PostgreSQL client tools on the Django host and add the directory containing pg_dump to the process PATH.
+
+### Import reports a missing Events worksheet
+Import expects a workbook with an Events worksheet. The safest source is an XLSX created by this package's Export Excel action.
+
+### Imported events have no linked user
+The importer maps users by the configured user model's USERNAME_FIELD. If the identifier does not match an account in the destination database, the event is imported with user=NULL.
+
+### Excel export is large
+XLSX files are generated in memory and may consume substantial memory for very large datasets. Use a database-native dump for recovery-sized exports and Excel for analysis-sized exports.
+
+## Upgrade notes
+
+When upgrading from 1.0.1:
+
+~~~bash
+pip install --upgrade drf-audit-logger
+python manage.py migrate drf_audit_logger
+~~~
+
+The migration backfills stable event UUIDs for existing rows and adjusts the timestamp default so imported historical dates can be preserved.
+
+## License
+
+BSD 3-Clause License. See LICENSE.md.
+
+
+## Multilingual support
+
+The package uses Django's gettext framework. Audit messages are rendered when displayed, so they follow the active language rather than the language active when the event was recorded.
+
+The package ships English and Persian translations. Enable Django internationalization and locale middleware in the host project:
+
+~~~python
 USE_I18N = True
 USE_TZ = True
+LANGUAGE_CODE = "fa"
 
 LANGUAGES = [
-    ('fa', 'فارسی'),
-    ('en', 'English'),
-]
-
-LOCALE_PATHS = [
-    BASE_DIR / 'locale',   # 👈 your project's locale folder
+    ("fa", "فارسی"),
+    ("en", "English"),
 ]
 
 MIDDLEWARE = [
-    'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.locale.LocaleMiddleware',   # 👈 required
-    'django.middleware.common.CommonMiddleware',
+    # ...
+    "django.middleware.locale.LocaleMiddleware",
     # ...
 ]
-```
+~~~
 
-#### Step 2: Create the `locale/` folder in your project
+Translate your own model and field names with gettext_lazy:
 
-Create this structure in your project's root (next to `manage.py`):
+~~~python
+from django.db import models
+from django.utils.translation import gettext_lazy as _
 
-```
-your_project/
-├── manage.py
-├── locale/
-│   ├── fa/
-│   │   └── LC_MESSAGES/
-│   │       └── django.po
-│   └── en/
-│       └── LC_MESSAGES/
-│           └── django.po
-└── ...
-```
+class Product(models.Model):
+    title = models.CharField(_("Title"), max_length=255)
 
-#### Step 3: Translate your project's models and fields
+    class Meta:
+        verbose_name = _("Product")
+        verbose_name_plural = _("Products")
+~~~
 
-In `locale/fa/LC_MESSAGES/django.po`:
+Add translations for your application models and fields to the host project's locale files, then compile them with django-admin compilemessages.
 
-```po
-msgid ""
-msgstr ""
-"Language: fa\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+## Manual logging
 
-# ---------- Model names ----------
-msgid "Company"
-msgstr "شرکت"
+Use the public log helper for custom events:
 
-msgid "Companies"
-msgstr "شرکت‌ها"
-
-msgid "Product"
-msgstr "محصول"
-
-msgid "Order"
-msgstr "سفارش"
-
-# ---------- Field names ----------
-msgid "Title"
-msgstr "عنوان"
-
-msgid "Name"
-msgstr "نام"
-
-msgid "Price"
-msgstr "قیمت"
-
-msgid "Description"
-msgstr "توضیحات"
-
-# ---------- (Optional) Override package messages ----------
-msgid "User %(user)s logged in"
-msgstr "کاربر %(user)s وارد سیستم شد"
-```
-
-In `locale/en/LC_MESSAGES/django.po`:
-
-```po
-msgid ""
-msgstr ""
-"Language: en\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-
-msgid "Company"
-msgstr "Company"
-
-msgid "Product"
-msgstr "Product"
-
-msgid "Title"
-msgstr "Title"
-
-msgid "Price"
-msgstr "Price"
-```
-
-> ⚠️ **Important**: For translations to work, your models must use `gettext_lazy` (`_()`) for `verbose_name` and field names:
->
-> ```python
-> from django.utils.translation import gettext_lazy as _
->
-> class Company(models.Model):
->     title = models.CharField(_('Title'), max_length=255)
->
->     class Meta:
->         verbose_name = _('Company')
->         verbose_name_plural = _('Companies')
-> ```
-
-#### Step 4: Compile translations
-
-**Option A: If you have GNU gettext installed**
-
-```bash
-cd your_project
-django-admin compilemessages
-```
-
-**Option B: If gettext is not installed (Windows users)**
-
-Install GNU gettext for Windows from:
-https://mlocati.github.io/articles/gettext-iconv-windows.html
-
-Or compile manually with `msgfmt`:
-
-```powershell
-msgfmt locale\fa\LC_MESSAGES\django.po -o locale\fa\LC_MESSAGES\django.mo
-msgfmt locale\en\LC_MESSAGES\django.po -o locale\en\LC_MESSAGES\django.mo
-```
-
-#### Step 5: Add a new language
-
-Just create a new folder `locale/<lang_code>/LC_MESSAGES/`, add a `django.po` file with translations, and compile it. **No code changes required.**
-
----
-
-### How to change the active language
-
-You can change the active language in three ways:
-
-#### 1. Globally in `settings.py`
-
-```python
-LANGUAGE_CODE = 'fa'   # or 'en'
-```
-
-#### 2. Per-request via `Accept-Language` header
-
-```bash
-curl -H "Accept-Language: fa" \
-     -H "Authorization: Bearer TOKEN" \
-     http://localhost:8000/auditlog/api/logs/
-
-curl -H "Accept-Language: en" \
-     -H "Authorization: Bearer TOKEN" \
-     http://localhost:8000/auditlog/api/logs/
-```
-
-#### 3. Programmatically
-
-```python
-from django.utils import translation
-
-with translation.override('en'):
-    print(log.message)   # in English
-```
-
-You can also fetch a log in a specific language:
-
-```python
-log.get_message_in_language('fa')   # Persian
-log.get_message_in_language('en')   # English
-```
-
----
-
-## API Endpoints
-
-All endpoints require **superuser authentication**.
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/auditlog/api/logs/` | List all logs with filtering |
-| `GET` | `/auditlog/api/logs/<pk>/` | Retrieve a single log |
-| `GET` | `/auditlog/api/logs/today/` | Today's logs |
-| `GET` | `/auditlog/api/logs/me/` | Current user's logs |
-| `GET` | `/auditlog/api/logs/user/<user_id>/` | Logs of a specific user |
-| `GET` | `/auditlog/api/logs/model/<model_name>/` | Logs of a specific model |
-| `GET` | `/auditlog/api/logs/object/<model_name>/<object_id>/` | Logs of a specific object |
-| `GET` | `/auditlog/api/recent/` | Most recent activity |
-| `GET` | `/auditlog/api/stats/` | Statistics |
-| `GET` | `/auditlog/api/actions/` | Available action choices |
-
-### Query Parameters
-
-The list endpoint (`/auditlog/api/logs/`) supports:
-
-| Parameter | Description | Example |
-| :--- | :--- | :--- |
-| `action` | Filter by action type | `?action=login` |
-| `model` | Filter by model name | `?model=Product` |
-| `user` | Filter by user ID | `?user=1` |
-| `from` | Filter from date (YYYY-MM-DD) | `?from=2025-01-01` |
-| `to` | Filter to date (YYYY-MM-DD) | `?to=2025-01-31` |
-| `search` | Search in object, model, username | `?search=laptop` |
-| `page` | Page number (pagination) | `?page=2` |
-
----
-
-## Examples
-
-### Login event
-
-```json
-{
-  "action": "login",
-  "action_display": "ورود",
-  "user_display": "علی رضایی",
-  "ip_address": "192.168.1.1",
-  "message": "کاربر علی رضایی وارد شد"
-}
-```
-
-### Create event
-
-```json
-{
-  "action": "create",
-  "action_display": "ایجاد",
-  "user_display": "علی رضایی",
-  "model_name": "Product",
-  "object_repr": "لپ‌تاپ ایسوس",
-  "changes": {
-    "name": "لپ‌تاپ ایسوس",
-    "price": 1000,
-    "stock": 50
-  },
-  "message": "کاربر علی رضایی محصول «لپ‌تاپ ایسوس» را ایجاد کرد"
-}
-```
-
-### Update event (single field)
-
-```json
-{
-  "action": "update",
-  "action_display": "ویرایش",
-  "user_display": "علی رضایی",
-  "model_name": "Product",
-  "object_repr": "لپ‌تاپ ایسوس",
-  "changes": {
-    "price": {
-      "old": 1000,
-      "new": 1500
-    }
-  },
-  "changes_list": [
-    {
-      "field": "price",
-      "field_verbose": "قیمت",
-      "old": 1000,
-      "new": 1500
-    }
-  ],
-  "message": "کاربر علی رضایی «قیمت» محصول «لپ‌تاپ ایسوس» را از «1000» به «1500» تغییر داد"
-}
-```
-
-### Delete event
-
-```json
-{
-  "action": "delete",
-  "user_display": "علی رضایی",
-  "model_name": "Product",
-  "object_repr": "لپ‌تاپ ایسوس",
-  "message": "کاربر علی رضایی محصول «لپ‌تاپ ایسوس» را حذف کرد"
-}
-```
-
-### Failed login
-
-```json
-{
-  "action": "login_failed",
-  "ip_address": "192.168.1.1",
-  "message": "تلاش ناموفق برای ورود از IP 192.168.1.1"
-}
-```
-
----
-
-## Manual Logging
-
-Log custom events from anywhere in your code:
-
-```python
+~~~python
 from drf_audit_logger import log
 
 log(
     user=request.user,
-    action='custom',
-    message_id='User %(user)s downloaded the report',
-    params={'user': request.user.get_full_name()},
+    action="custom",
+    message_id="Report exported by %(user)s",
+    params={"user": request.user.get_username()},
+    ip_address="192.0.2.10",
 )
-```
+~~~
 
-Or use the service directly:
+The service API is also available for common authentication events:
 
-```python
+~~~python
 from drf_audit_logger.services import AuditLogService
 
-# Login / logout
-AuditLogService.log_login(user=user, ip_address='192.168.1.1')
+AuditLogService.log_login(user=user, ip_address="192.0.2.10")
 AuditLogService.log_logout(user=user)
-AuditLogService.log_login_failed(username='ali', ip_address='192.168.1.1')
-
-# Custom event
-AuditLogService.log_custom(
-    user=request.user,
-    message_id='Report downloaded by %(user)s',
-    params={'user': request.user.username},
+AuditLogService.log_login_failed(
+    username="example",
+    ip_address="192.0.2.10",
 )
-```
+~~~
 
----
+## Security considerations
 
-## Django Admin
+- Audit-log API views and the data-transfer Admin actions are restricted to authenticated superusers. Django Admin deletion is also restricted to superusers.
+- Serve Django Admin over HTTPS and protect downloaded files because they can contain user identifiers, IP addresses, browser metadata and object-change details.
+- Review AUDIT_LOG_SENSITIVE_FIELDS and avoid putting secrets or personal data into custom-event metadata.
+- Formula-like text cells are escaped in the analysis-oriented Excel sheets. Full structured JSON payloads are stored in the dedicated Payloads sheet for package-generated workbooks.
+- Excel import never overwrites or deletes existing events. It inserts missing UUIDs only.
+- Native database dumps contain only the AuditLog table. They are not full-project backups and do not include referenced user records.
+- Protect the downloaded dump and Excel files using the same access controls as the source database.
 
-Navigate to `/admin/drf_audit_logger/auditlog/` to browse logs with:
+## Upgrade notes
 
-- Color-coded action badges (green = login, red = delete, yellow = update)
-- Filters by action, model, timestamp, user
-- Search across model, object, username, IP
-- Date hierarchy navigation
-- Read-only enforcement (logs cannot be edited)
+When upgrading from 1.0.1 to 1.1.0, install the new package and run the migrations:
 
----
+~~~bash
+python -m pip install --upgrade drf-audit-logger
+python manage.py migrate drf_audit_logger
+~~~
 
-## How It Works
+Back up the host project's database before applying schema migrations in production. The migration adds and backfills a stable UUID for existing events and changes the timestamp field so imported historical timestamps can be preserved.
 
-1. `AuditLogMiddleware` runs after Django's `AuthenticationMiddleware`.
-2. For **session-authenticated** requests, it reads `request.user` — which is already populated from the session. This does **not** touch the request body.
-3. For **header-based** authentication (JWT, DRF Token, custom), it calls each non-session authenticator directly on the Django request. These only inspect headers, never the body.
-4. `SessionAuthentication` is deliberately **excluded** from the middleware because its `enforce_csrf()` reads `request.POST`, which would consume the request stream and break the Django admin and any downstream view relying on `request.POST` or `request.body`.
-5. It stores `request.user`, IP, and user-agent in thread-local storage.
-6. Django's `pre_save`, `post_save`, and `post_delete` signals trigger the audit service.
-7. The service detects changes, masks sensitive fields, and stores raw data.
-8. Messages are rendered **dynamically at display time** using `gettext`.
+## Changelog and support
 
-> **Design note:** `AuditLogMiddleware` never reads `request.body` or `request.POST`. This guarantee is what allows it to run safely alongside Django's `CsrfViewMiddleware` and the Django admin.
-
----
-
-## Security
-
-- **Sensitive field masking**: passwords, tokens, and API keys are replaced with `***MASKED***` before storage.
-- **Superuser-only API access**: all endpoints are protected by `IsSuperUser`.
-- **Read-only logs**: audit entries cannot be modified via admin or API.
-- **Session-based admin**: the Django admin uses session authentication as usual.
-- **Body-safe middleware**: never consumes the request stream, so CSRF, admin forms, file uploads, and streaming bodies all keep working.
-
----
-
-## Configuration Reference
-
-| Setting | Default | Description |
-| :--- | :--- | :--- |
-| `AUDIT_LOG_EXCLUDE_MODEL_LOGGING` | See above | List of models to exclude from logging |
-| `AUDIT_LOG_SENSITIVE_FIELDS` | See above | Fields to mask in `changes` |
-| `AUDIT_LOG_LOG_AUTH_EVENTS` | `True` | Log login / logout / failed login |
-| `AUDIT_LOG_LOG_MODEL_EVENTS` | `True` | Log create / update / delete |
-| `AUDIT_LOG_MAX_FIELD_LENGTH` | `100` | Max length of field values in `changes` |
-
----
-
-## Troubleshooting
-
-### Messages are not translated
-
-1. **Check that `LocaleMiddleware` is enabled** in `MIDDLEWARE`.
-2. **Check that `LANGUAGES` is set** in `settings.py`.
-3. **Compile the `.po` files** with `django-admin compilemessages` or `msgfmt`.
-4. **Restart the Django server** (translations are loaded at startup).
-5. **Verify `.mo` files exist** next to `.po` files.
-
-### Django admin — cannot save forms / CSRF failures / empty `POST`
-
-**If you are on v1.0.0**, this is a known bug fixed in **v1.0.1**. The old middleware consumed the request body when `SessionAuthentication` was enabled, which broke the admin panel.
-
-Upgrade:
-
-```bash
-pip install --upgrade drf-audit-logger
-```
-
-If you are on v1.0.1 or later and still see this behavior, please open an issue with your full `MIDDLEWARE` list and `REST_FRAMEWORK.DEFAULT_AUTHENTICATION_CLASSES`.
-
-### `AuditLogMiddleware` ordering
-
-Place `AuditLogMiddleware` **after** `django.contrib.auth.middleware.AuthenticationMiddleware` (so `request.user` is available) and **before** any custom middleware that depends on `request.user`.
-
-### Changes are not detected on update
-
-The package uses `pre_save` signals to capture the old state. Make sure you're using `instance.save()` (not `bulk_update` or `QuerySet.update()`, which bypass signals).
-
-### `django-admin compilemessages` fails with "Cannot find msgfmt"
-
-Install GNU gettext for Windows:
-https://mlocati.github.io/articles/gettext-iconv-windows.html
-
-Or compile manually:
-
-```powershell
-msgfmt locale\fa\LC_MESSAGES\django.po -o locale\fa\LC_MESSAGES\django.mo
-```
-
----
-
-## Changelog
-
-For the full history, see [CHANGELOG.md](CHANGELOG.md).
-
-### [1.0.1] — Critical fix
-
-- **Fixed:** `AuditLogMiddleware` no longer consumes the request body.
-  Previously, building a `DRFRequest` with `SessionAuthentication` triggered
-  `enforce_csrf()`, which reads `request.POST` and permanently marked the
-  request stream as consumed. This broke Django admin form submissions and
-  any POST view relying on `request.POST` / `request.body`.
-- **Changed:** `SessionAuthentication` is now excluded from the middleware's
-  authenticator list. Session users are resolved from `request.user`.
-- **Changed:** Non-session authenticators (JWT, Token, …) are called directly
-  on the Django request instead of via a wrapper `DRFRequest`.
-
----
-
-## Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. Commit your changes (`git commit -m "Add my feature"`)
-4. Push to the branch (`git push origin feature/my-feature`)
-5. Open a Pull Request
-
----
-
-## Reporting Issues
-
-Found a bug? Please open an issue at:
+See CHANGELOG.md for release history. Report issues at the GitHub issue tracker:
 https://github.com/tahazarei777/drf-audit-logger/issues
-
-Include:
-
-- Your Python / Django / DRF versions
-- The version of `drf-audit-logger` you are using
-- Minimal reproduction steps
-- The expected vs actual behavior
-- Any relevant logs or tracebacks
-
----
-
-## License
-
-Licensed under the **BSD 3-Clause License**. See [LICENSE.md](LICENSE.md) for details.
-
-Copyright © 2025, Taha Zarei.
-

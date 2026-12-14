@@ -17,7 +17,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditLog
         fields = [
-            'id', 'action', 'action_display',
+            'id', 'event_uuid', 'action', 'action_display',
             'user', 'user_display',
             'timestamp',
             'model_name', 'object_id', 'object_repr',
@@ -71,7 +71,7 @@ class AuditLogListSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditLog
         fields = [
-            'id', 'action', 'action_display',
+            'id', 'event_uuid', 'action', 'action_display',
             'user', 'user_display',
             'timestamp',
             'model_name', 'object_id', 'object_repr',
