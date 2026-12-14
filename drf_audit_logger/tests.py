@@ -76,4 +76,4 @@ class AuditLogTransferTests(TestCase):
         response = database_dump_response(AuditLog, extension="sql")
         data = b"".join(response.streaming_content)
         self.assertIn(b"CREATE TABLE", data)
-        self.assertIn(b"INSERT INTO", data)
+        self.assertIn(b"INSERT OR IGNORE INTO", data)
