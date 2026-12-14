@@ -6,6 +6,9 @@ The format is based on Keep a Changelog and this project adheres to Semantic Ver
 
 ## [1.1.0] - 2026-12-15
 
+### Fixed
+- Exclude Django's internal migration recorder from audit logging so migrations can run before the AuditLog table exists.
+
 ### Added
 - Excel export from Django Admin, respecting the active changelist filters and search.
 - Multi-sheet XLSX workbooks containing Events, Changes, Payloads and Summary.
