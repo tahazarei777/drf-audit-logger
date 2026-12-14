@@ -186,10 +186,10 @@ The dump includes the selected AuditLog table definition and its data. A table-l
 
 ### MySQL / MariaDB
 
-Install mysqldump on the Django host. The adapter streams a table-level SQL script and downloads it with the .sql extension.
+Install mysqldump on the Django host. The adapter streams table data as a SQL script and downloads it with the .sql extension. The destination database must already have the AuditLog table created by the package migrations.
 
 ~~~bash
-mysqldump --single-transaction --quick --skip-lock-tables DB_NAME drf_audit_logger_auditlog > auditlog.sql
+mysqldump --single-transaction --quick --skip-lock-tables --no-create-info --insert-ignore DB_NAME drf_audit_logger_auditlog > auditlog.sql
 ~~~
 
 Restore using MySQL Workbench or the MySQL command-line client:
