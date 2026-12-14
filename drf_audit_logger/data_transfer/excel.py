@@ -15,6 +15,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from openpyxl import Workbook, load_workbook
 
 from ..models import AuditLog
+from .exceptions import DataTransferError
 
 
 MAX_EXCEL_ROWS = 1048576
@@ -33,10 +34,6 @@ CHANGE_HEADERS = [
 PAYLOAD_HEADERS = [
     "event_uuid", "payload_type", "part_index", "part_count", "payload_chunk",
 ]
-
-
-class DataTransferError(ValueError):
-    """Raised when an import or export cannot be completed safely."""
 
 
 class _RotatingSheetWriter:
@@ -397,6 +394,11 @@ def import_audit_logs_from_excel(uploaded_file, batch_size=None):
                             metadata = _parse_json_cell(
                                 _cell(row, headers, "metadata_json"), "metadata_json"
                             )
+
+                        if changes is not None and not isinstance(changes, dict):
+                            raise DataTransferError("'changes' must be a JSON object or null.")
+                        if metadata is not None and not isinstance(metadata, dict):
+                            raise DataTransferError("'metadata' must be a JSON object or null.")
 
                         timestamp = _parse_timestamp(_cell(row, headers, "timestamp"))
                         ip_address = _cell(row, headers, "ip_address")
