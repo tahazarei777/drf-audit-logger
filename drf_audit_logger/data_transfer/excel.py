@@ -23,9 +23,9 @@ MAX_CELL_LENGTH = 32767
 PAYLOAD_CHUNK_LENGTH = 30000
 DEFAULT_BATCH_SIZE = 500
 EVENT_HEADERS = [
-    "event_uuid", "action", "user_identifier", "timestamp",
-    "model_name", "object_id", "object_repr", "ip_address",
-    "user_agent_preview",
+    "event_uuid", "action", "action_display", "user_identifier", "user_display",
+    "timestamp", "model_name", "object_id", "object_repr", "ip_address",
+    "user_agent_preview", "message",
 ]
 CHANGE_HEADERS = [
     "event_uuid", "model_name", "object_repr", "field_name",
@@ -151,13 +151,16 @@ def export_audit_logs_to_excel(queryset):
         events.append([
             str(log.event_uuid),
             _safe_cell(log.action),
+            _safe_cell(log.get_action_display()),
             _safe_cell(user_identifier),
+            _safe_cell(log.user_display),
             timestamp.isoformat(),
             _safe_cell(log.model_name),
             _safe_cell(log.object_id),
             _safe_cell(log.object_repr),
             _safe_cell(log.ip_address),
             _safe_cell(log.user_agent),
+            _safe_cell(log.message),
         ])
         _append_changes(changes, log)
         _write_payload(payloads, log.event_uuid, "changes", log.changes)
@@ -401,6 +404,11 @@ def import_audit_logs_from_excel(uploaded_file, batch_size=None):
                             raise DataTransferError("'metadata' must be a JSON object or null.")
 
                         timestamp = _parse_timestamp(_cell(row, headers, "timestamp"))
+                        model_name = str(_cell(row, headers, "model_name", ""))
+                        object_id = str(_cell(row, headers, "object_id", ""))
+                        object_repr = str(_cell(row, headers, "object_repr", ""))
+                        if len(model_name) > 100 or len(object_id) > 100 or len(object_repr) > 255:
+                            raise DataTransferError("A model or object text field exceeds its database field length.")
                         ip_address = _cell(row, headers, "ip_address")
                         if ip_address not in (None, ""):
                             validate_ipv46_address(str(ip_address))
@@ -419,9 +427,9 @@ def import_audit_logs_from_excel(uploaded_file, batch_size=None):
                                 _cell(row, headers, "user_identifier"), user_cache
                             ),
                             timestamp=timestamp,
-                            model_name=str(_cell(row, headers, "model_name", ""))[:100],
-                            object_id=str(_cell(row, headers, "object_id", ""))[:100],
-                            object_repr=str(_cell(row, headers, "object_repr", ""))[:255],
+                            model_name=model_name,
+                            object_id=object_id,
+                            object_repr=object_repr,
                             changes=changes,
                             ip_address=str(ip_address) if ip_address else None,
                             user_agent=str(user_agent or ""),
