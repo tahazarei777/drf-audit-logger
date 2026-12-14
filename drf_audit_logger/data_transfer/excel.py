@@ -152,7 +152,7 @@ def export_audit_logs_to_excel(queryset):
 
         timestamp = log.timestamp
         if timezone.is_aware(timestamp):
-            timestamp = timestamp.astimezone(timezone.utc)
+            timestamp = timestamp.astimezone(dt_timezone.utc)
 
         events.append([
             str(log.event_uuid),
@@ -183,7 +183,7 @@ def export_audit_logs_to_excel(queryset):
     summary.append(["property", "value"])
     summary.append(["format_version", "1"])
     summary.append(["record_count", processed])
-    summary.append(["generated_at_utc", timezone.now().astimezone(timezone.utc).isoformat()])
+    summary.append(["generated_at_utc", timezone.now().astimezone(dt_timezone.utc).isoformat()])
     summary.append(["source", "drf-audit-logger"])
     summary.append(["notes", "Import uses Events and Payloads sheets; Changes is for analysis."])
 
