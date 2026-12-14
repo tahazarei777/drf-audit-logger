@@ -135,6 +135,8 @@ The generated Excel workbook contains:
 
 The Events and Payloads worksheets are used for round-trip import. The Changes worksheet is provided for analysis and spreadsheet workflows.
 
+Each Excel worksheet is limited by Excel to 1,048,576 rows (including the header). The exporter automatically creates additional numbered sheets when a worksheet reaches that limit. Excel cells also have a 32,767-character text limit; complete structured JSON values are chunked into the Payloads worksheet so package-generated workbooks can be imported without losing long JSON values. The workbook is generated in memory, so XLSX is best suited to analysis-sized exports. For very large recovery-sized exports, use the native database dump instead.
+
 ### Excel import rules
 
 - The workbook must contain an Events worksheet with event_uuid, action and timestamp columns.
