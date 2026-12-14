@@ -73,6 +73,12 @@ def _json_text(value):
     )
 
 
+def _utc_datetime(value):
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value, timezone.get_current_timezone())
+    return value.astimezone(dt_timezone.utc)
+
+
 def _safe_cell(value):
     if value is None:
         return ""
@@ -273,6 +279,8 @@ def _parse_timestamp(value):
         raise DataTransferError("A row contains an invalid timestamp.")
     if settings.USE_TZ and timezone.is_naive(result):
         result = timezone.make_aware(result, timezone.get_current_timezone())
+    elif not settings.USE_TZ and timezone.is_aware(result):
+        result = timezone.make_naive(result, timezone.get_current_timezone())
     return result
 
 
