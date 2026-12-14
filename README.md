@@ -329,3 +329,98 @@ The migration backfills stable event UUIDs for existing rows and adjusts the tim
 ## License
 
 BSD 3-Clause License. See LICENSE.md.
+
+
+## Multilingual support
+
+The package uses Django's gettext framework. Audit messages are rendered when displayed, so they follow the active language rather than the language active when the event was recorded.
+
+The package ships English and Persian translations. Enable Django internationalization and locale middleware in the host project:
+
+~~~python
+USE_I18N = True
+USE_TZ = True
+LANGUAGE_CODE = "fa"
+
+LANGUAGES = [
+    ("fa", "فارسی"),
+    ("en", "English"),
+]
+
+MIDDLEWARE = [
+    # ...
+    "django.middleware.locale.LocaleMiddleware",
+    # ...
+]
+~~~
+
+Translate your own model and field names with gettext_lazy:
+
+~~~python
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+class Product(models.Model):
+    title = models.CharField(_("Title"), max_length=255)
+
+    class Meta:
+        verbose_name = _("Product")
+        verbose_name_plural = _("Products")
+~~~
+
+Add translations for your application models and fields to the host project's locale files, then compile them with django-admin compilemessages.
+
+## Manual logging
+
+Use the public log helper for custom events:
+
+~~~python
+from drf_audit_logger import log
+
+log(
+    user=request.user,
+    action="custom",
+    message_id="Report exported by %(user)s",
+    params={"user": request.user.get_username()},
+    ip_address="192.0.2.10",
+)
+~~~
+
+The service API is also available for common authentication events:
+
+~~~python
+from drf_audit_logger.services import AuditLogService
+
+AuditLogService.log_login(user=user, ip_address="192.0.2.10")
+AuditLogService.log_logout(user=user)
+AuditLogService.log_login_failed(
+    username="example",
+    ip_address="192.0.2.10",
+)
+~~~
+
+## Security considerations
+
+- Audit-log views and the data-transfer Admin actions are restricted to authenticated superusers.
+- Serve Django Admin over HTTPS and protect downloaded files because they can contain user identifiers, IP addresses, browser metadata and object-change details.
+- Review AUDIT_LOG_SENSITIVE_FIELDS and avoid putting secrets or personal data into custom-event metadata.
+- Formula-like text cells are escaped in the analysis-oriented Excel sheets. Full structured JSON payloads are stored in the dedicated Payloads sheet for package-generated workbooks.
+- Excel import never overwrites or deletes existing events. It inserts missing UUIDs only.
+- Native database dumps contain only the AuditLog table. They are not full-project backups and do not include referenced user records.
+- Protect the downloaded dump and Excel files using the same access controls as the source database.
+
+## Upgrade notes
+
+When upgrading from 1.0.1 to 1.1.0, install the new package and run the migrations:
+
+~~~bash
+python -m pip install --upgrade drf-audit-logger
+python manage.py migrate drf_audit_logger
+~~~
+
+Back up the host project's database before applying schema migrations in production. The migration adds and backfills a stable UUID for existing events and changes the timestamp field so imported historical timestamps can be preserved.
+
+## Changelog and support
+
+See CHANGELOG.md for release history. Report issues at the GitHub issue tracker:
+https://github.com/tahazarei777/drf-audit-logger/issues
