@@ -54,6 +54,12 @@ def is_model_excluded(model_or_name):
     else:
         full_name = f"{model_or_name._meta.app_label}.{model_or_name.__name__}"
 
+    # Django's migration recorder writes rows before app migrations may have
+    # created the AuditLog table. It must never be audited, regardless of the
+    # project's configurable exclusion list.
+    if full_name == 'migrations.Migration':
+        return True
+
     excluded = get_excluded_models()
     short_name = full_name.split('.')[-1]
 
