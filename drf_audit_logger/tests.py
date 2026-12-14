@@ -1,7 +1,7 @@
 """Tests for AuditLog Excel transfer and SQLite dump support."""
 
 from django.contrib.auth import get_user_model
-from django.db.migrations.recorder import Migration
+from django.db.migrations.recorder import MigrationRecorder
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -82,7 +82,10 @@ class AuditLogTransferTests(TestCase):
 
 class AuditLogConfigurationTests(TestCase):
     def test_django_migration_recorder_is_always_excluded(self):
-        self.assertTrue(is_model_excluded(Migration))
+        migration_model = MigrationRecorder.Migration
+        self.assertEqual(migration_model._meta.app_label, "migrations")
+        self.assertEqual(migration_model.__name__, "Migration")
+        self.assertTrue(is_model_excluded(migration_model))
         with override_settings(AUDIT_LOG_EXCLUDE_MODEL_LOGGING=[]):
-            self.assertTrue(is_model_excluded(Migration))
+            self.assertTrue(is_model_excluded(migration_model))
 
