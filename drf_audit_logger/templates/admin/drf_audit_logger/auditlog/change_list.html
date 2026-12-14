@@ -4,6 +4,9 @@
     {% if request.user.is_superuser %}
         <li><a href="{% url 'admin:drf_audit_logger_auditlog_export_excel' %}?{{ request.GET.urlencode }}">Export Excel</a></li>
         <li><a href="{% url 'admin:drf_audit_logger_auditlog_database_dump' %}">Database dump</a></li>
+        {% if auditlog_database_vendor == "postgresql" %}
+            <li><a href="{% url 'admin:drf_audit_logger_auditlog_database_dump' %}?extension=backup">Database backup (.backup)</a></li>
+        {% endif %}
         <li><a href="{% url 'admin:drf_audit_logger_auditlog_import_excel' %}">Import Excel</a></li>
     {% endif %}
     {{ block.super }}
