@@ -2,6 +2,7 @@
 
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
+from django.db import connections
 from django.http import FileResponse, HttpResponseBadRequest
 from django.template.response import TemplateResponse
 from django.urls import NoReverseMatch, path, reverse
@@ -67,6 +68,13 @@ class AuditLogAdmin(admin.ModelAdmin):
             ),
         ]
         return custom_urls + super().get_urls()
+
+    def changelist_view(self, request, extra_context=None):
+        context = dict(extra_context or {})
+        context["auditlog_database_vendor"] = connections[
+            self.model._default_manager.db
+        ].vendor
+        return super().changelist_view(request, extra_context=context)
 
     @staticmethod
     def _require_superuser(request):
