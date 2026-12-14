@@ -166,6 +166,7 @@ def export_audit_logs_to_excel(queryset):
         _write_payload(payloads, log.event_uuid, "changes", log.changes)
         _write_payload(payloads, log.event_uuid, "metadata", log.metadata)
         _write_payload(payloads, log.event_uuid, "user_agent", log.user_agent)
+        _write_payload(payloads, log.event_uuid, "user_identifier", user_identifier)
         processed += 1
 
     summary = workbook.create_sheet("Summary")
@@ -420,12 +421,14 @@ def import_audit_logs_from_excel(uploaded_file, batch_size=None):
                                 _cell(row, headers, "user_agent", ""),
                             )
 
+                        user_identifier = payloads.get(
+                            (event_uuid_text, "user_identifier"),
+                            _cell(row, headers, "user_identifier"),
+                        )
                         batch.append(AuditLog(
                             event_uuid=event_uuid,
                             action=action,
-                            user=_resolve_user(
-                                _cell(row, headers, "user_identifier"), user_cache
-                            ),
+                            user=_resolve_user(user_identifier, user_cache),
                             timestamp=timestamp,
                             model_name=model_name,
                             object_id=object_id,
