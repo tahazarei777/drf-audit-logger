@@ -1,7 +1,7 @@
 """Excel import and export helpers for AuditLog."""
 
 import json
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone as dt_timezone
 from io import BytesIO
 from uuid import UUID
 
@@ -81,7 +81,7 @@ def _safe_cell(value):
         return ""
     if isinstance(value, (datetime, date)):
         if isinstance(value, datetime) and timezone.is_aware(value):
-            value = value.astimezone(timezone.utc)
+            value = value.astimezone(dt_timezone.utc)
         return value.isoformat()
     value = str(value)
     if value.startswith(("=", "+", "-", "@", "\t", "\r")):
