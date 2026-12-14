@@ -167,6 +167,10 @@ def export_audit_logs_to_excel(queryset):
         _write_payload(payloads, log.event_uuid, "metadata", log.metadata)
         _write_payload(payloads, log.event_uuid, "user_agent", log.user_agent)
         _write_payload(payloads, log.event_uuid, "user_identifier", user_identifier)
+        _write_payload(payloads, log.event_uuid, "model_name", log.model_name)
+        _write_payload(payloads, log.event_uuid, "object_id", log.object_id)
+        _write_payload(payloads, log.event_uuid, "object_repr", log.object_repr)
+        _write_payload(payloads, log.event_uuid, "ip_address", log.ip_address)
         processed += 1
 
     summary = workbook.create_sheet("Summary")
@@ -405,12 +409,24 @@ def import_audit_logs_from_excel(uploaded_file, batch_size=None):
                             raise DataTransferError("'metadata' must be a JSON object or null.")
 
                         timestamp = _parse_timestamp(_cell(row, headers, "timestamp"))
-                        model_name = str(_cell(row, headers, "model_name", ""))
-                        object_id = str(_cell(row, headers, "object_id", ""))
-                        object_repr = str(_cell(row, headers, "object_repr", ""))
+                        model_name = str(payloads.get(
+                            (event_uuid_text, "model_name"),
+                            _cell(row, headers, "model_name", ""),
+                        ))
+                        object_id = str(payloads.get(
+                            (event_uuid_text, "object_id"),
+                            _cell(row, headers, "object_id", ""),
+                        ))
+                        object_repr = str(payloads.get(
+                            (event_uuid_text, "object_repr"),
+                            _cell(row, headers, "object_repr", ""),
+                        ))
                         if len(model_name) > 100 or len(object_id) > 100 or len(object_repr) > 255:
                             raise DataTransferError("A model or object text field exceeds its database field length.")
-                        ip_address = _cell(row, headers, "ip_address")
+                        ip_address = payloads.get(
+                            (event_uuid_text, "ip_address"),
+                            _cell(row, headers, "ip_address"),
+                        )
                         if ip_address not in (None, ""):
                             validate_ipv46_address(str(ip_address))
 
